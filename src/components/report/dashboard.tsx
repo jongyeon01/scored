@@ -3,7 +3,7 @@
 // AC-2: 지표별 독립 실패 — 산출 가능한 위젯만 그린다, 빈 껍데기 금지
 import { useEffect, useRef } from "react";
 import type { Payload } from "../../../cli/src/types.ts";
-import { weekDelta } from "@/lib/dashboard.ts";
+import { reexplainView, weekDelta } from "@/lib/dashboard.ts";
 import { duration, num } from "@/lib/format.ts";
 import { judge } from "@/lib/judge.ts";
 import { isPartial } from "@/lib/payload.ts";
@@ -28,7 +28,7 @@ function Widget({ title, children, wide = false }: { title: string; children: Re
 }
 
 // EL-DASH-001 — 막대(프롬프트) + 선(토큰), primary 단색+농도 (DESIGN)
-function Timeline({ hourly }: { hourly: NonNullable<Payload["stats"]["hourly"]> }) {
+function Timeline({ hourly, markers }: { hourly: NonNullable<Payload["stats"]["hourly"]>; markers: number[] }) {
   const prompts = rotate(hourly.prompts);
   const tokens = rotate(hourly.tokens);
   const maxP = Math.max(...prompts, 1);
@@ -44,12 +44,23 @@ function Timeline({ hourly }: { hourly: NonNullable<Payload["stats"]["hourly"]> 
         <polyline points={line} fill="none" strokeWidth={1.5} className="stroke-primary" opacity={0.35} />
         <line x1="0" y1="60" x2="240" y2="60" className="stroke-border" strokeWidth={1} />
       </svg>
+      {/* v1.3.0 재설명 마커 — SVG가 preserveAspectRatio=none이라 글자가 늘어나므로 같은 24칸 HTML 행으로 그린다 */}
+      {markers.some((m) => m > 0) && (
+        <div className="grid text-xs" style={{ gridTemplateColumns: "repeat(24, minmax(0, 1fr))" }} aria-hidden>
+          {markers.map((m, i) => (
+            <span key={i} className="text-center font-semibold tabular-nums text-primary">{m > 0 ? `●${m}` : ""}</span>
+          ))}
+        </div>
+      )}
       <div className="grid grid-cols-4 text-xs text-muted-foreground">
         <span>05시</span><span>11시</span><span>17시</span><span>23시</span>
       </div>
+      {markers.some((m) => m > 0) && <p className="text-xs text-muted-foreground">● 다시 설명</p>}
       {/* §15: 차트 수치 텍스트 대체 */}
       <p className="sr-only">
         시간대별 프롬프트 — 가장 활발한 시간 {((peak + 5) % 24).toString().padStart(2, "0")}시, {num(Math.max(...prompts))}개
+        {markers.some((m) => m > 0) &&
+          ` · 다시 설명: ${markers.flatMap((m, i) => (m > 0 ? [`${((i + 5) % 24).toString().padStart(2, "0")}시 ${m}번`] : [])).join(", ")}`}
       </p>
     </>
   );
@@ -152,6 +163,8 @@ export function Dashboard({ payload, entry, onFirstView }: { payload: Payload; e
   if (typeof fun?.apologies === "number") tiles.push(["AI의 사과", `${num(fun.apologies)}번`]);
   if (typeof fun?.maxErrorStreak === "number") tiles.push(["최장 연속 에러", `${num(fun.maxErrorStreak)}회`]);
   if (typeof fun?.retryScore === "number") tiles.push(['"다시" 어휘', `${num(fun.retryScore)}번`]);
+  const re = reexplainView(s?.reexplain, entry); // null = 구버전 CLI 페이로드 → 숫자·마커·안내 생략
+  if (re) tiles.push(["다시 설명", `${num(re.n)}번`]); // CPY-DASH-002
 
   // EL-DASH-008 — BR-002 부분 모드면 등급이 없으니 산출 내역도 생략 (AC-2)
   const judged = s && !isPartial(p) ? judge(p) : null;
@@ -165,7 +178,7 @@ export function Dashboard({ payload, entry, onFirstView }: { payload: Payload; e
       <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
         {hourlyOk && (
           <Widget title="24시간 타임라인" wide>
-            <Timeline hourly={s.hourly} />
+            <Timeline hourly={s.hourly} markers={re?.markers ?? []} />
           </Widget>
         )}
 
@@ -264,9 +277,12 @@ export function Dashboard({ payload, entry, onFirstView }: { payload: Payload; e
 
       {/* EL-DASH-007 — entry=cli만: 수신자 컴퓨터엔 이 파일이 없다 (REQ-DASH-002) */}
       {entry === "cli" && (
-        <p className="text-sm text-muted-foreground">
-          오늘 대화 전체는 내 컴퓨터에 열렸어요 — <code className="font-mono">~/.scored/{p.day}.html</code>
-        </p>
+        <div className="flex flex-col gap-1 text-sm text-muted-foreground">
+          <p>
+            오늘 대화 전체는 내 컴퓨터에 열렸어요 — <code className="font-mono">~/.scored/{p.day}.html</code>
+          </p>
+          {re?.localHint && <p>어디서 다시 설명했는지는 내 컴퓨터의 리포트 맨 위에 모아 뒀어요</p>}
+        </div>
       )}
 
       {/* EL-DASH-005 — href="#top"은 앵커 부재 시 문서 최상단 (HTML 표준) */}
