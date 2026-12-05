@@ -3,7 +3,7 @@ import { readdir, unlink, writeFile, mkdir, lstat } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { parseLine, liveSessions, type Input } from "./analyze.ts";
 import { boundaryDay, shiftDay } from "./time.ts";
-import { detectAll, segments, type Prompt } from "./reexplain.ts";
+import { detectAll, segments } from "./reexplain.ts";
 import { CPY } from "./copy.ts";
 
 // id: user = uuid(없으면 ts:text), assistant = message.id — 중복 제거 키이자 재설명 앵커(#p-{id})의 원천
@@ -56,8 +56,7 @@ export async function collectReport(input: Input, day: string, tz: string): Prom
   // 복제본과 함께 버려져 살아남은 세션의 대화 앞부분이 사라진다 (2026-12-05 재현·수정)
   const live = liveSessions(promptIds);
   // 재설명 판정은 파일 간 중복 제거 *전* 파일별 대화로 — analyze()와 같은 입력이라 웹 숫자와 리포트 구간이 일치한다
-  const byFile = new Map([...turns].map(([f, list]) => [f, list.filter((t) => t.role === "user") as Prompt[]]));
-  const hits = detectAll(byFile, live);
+  const hits = detectAll(turns, live); // user·assistant를 그대로 — AI 응답 여부가 판정 전제 (BR-012)
   const seen = new Set<string>();
   const sessions = [...turns]
     .filter(([file]) => live.has(file))
