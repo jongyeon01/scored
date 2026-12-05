@@ -4,7 +4,7 @@ import { pathToFileURL } from "node:url";
 import { analyze } from "./analyze.ts";
 import { listJsonl, readLines } from "./files.ts";
 import { buildUrl } from "./encode.ts";
-import { collectSessions, renderReport, writeReport, pruneOld } from "./report.ts";
+import { collectReport, renderReport, writeReport, pruneOld } from "./report.ts";
 import { CPY } from "./copy.ts";
 import { paint, type Paint } from "./style.ts";
 
@@ -65,8 +65,8 @@ export async function main(argv: string[], d: Deps): Promise<number> {
   stop = spin(CPY["CLI-006"]);
   try {
     const dir = join(d.home, ".scored");
-    const sessions = await collectSessions(readLines(files), payload.day, d.tz);
-    const path = await writeReport(dir, payload.day, renderReport(sessions, payload.day, d.tz));
+    const { sessions, segments } = await collectReport(readLines(files), payload.day, d.tz);
+    const path = await writeReport(dir, payload.day, renderReport(sessions, payload.day, d.tz, segments));
     await pruneOld(dir, payload.day); // 최근 7일 롤링
     stop();
     ok(CPY["CLI-004"](payload.day));
