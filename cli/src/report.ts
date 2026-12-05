@@ -4,7 +4,8 @@ import { basename, dirname, join } from "node:path";
 import { parseLine, liveSessions, type Input } from "./analyze.ts";
 import { boundaryDay, shiftDay } from "./time.ts";
 
-export type Turn = { role: "user" | "assistant"; ts: number; text: string; tools: string[] };
+// id: user = uuid(없으면 ts:text), assistant = message.id — 파일 간 중복 제거 키
+export type Turn = { role: "user" | "assistant"; id: string; ts: number; text: string; tools: string[] };
 export type Session = { file: string; project: string; ts: number; turns: Turn[]; prompts: number };
 
 const DATED_HTML = /^\d{4}-\d{2}-\d{2}\.html$/; // 삭제 대상 판별 — 이 패턴 밖은 절대 건드리지 않는다
@@ -20,37 +21,45 @@ const hhmm = (ts: number, tz: string): string =>
 export async function collectSessions(input: Input, day: string, tz: string): Promise<Session[]> {
   const turns = new Map<string, Turn[]>();
   const promptIds = new Map<string, Set<string>>();
-  const seen = new Set<string>();
+  const seenIn = new Map<string, Set<string>>(); // 파일 안 중복(같은 message.id 여러 줄)만 여기서 거른다
 
   for await (const [file, line] of input as AsyncIterable<[string, string]>) {
     const r = parseLine(line);
     if (!r || boundaryDay(r.ts, tz) !== day) continue;
+    let seen = seenIn.get(file);
+    if (!seen) seenIn.set(file, (seen = new Set()));
     if (r.type === "user") {
       if (r.text === null) continue; // §2 필터 통과분만 — tool_result·메타는 대화가 아니다
       const id = r.uuid ?? `${r.ts}:${r.text}`;
       let ids = promptIds.get(file);
       if (!ids) promptIds.set(file, (ids = new Set()));
       ids.add(id);
-      if (seen.has(id)) continue; // 재개 복제 프롬프트
+      if (seen.has(id)) continue;
       seen.add(id);
-      push(turns, file, { role: "user", ts: r.ts, text: r.text, tools: [] });
+      push(turns, file, { role: "user", id, ts: r.ts, text: r.text, tools: [] });
     } else {
       if (seen.has(r.id)) continue;
       seen.add(r.id);
       const text = r.texts.join("\n\n");
       const tools = r.tools.map(([, name]) => name);
-      if (text || tools.length) push(turns, file, { role: "assistant", ts: r.ts, text, tools });
+      if (text || tools.length) push(turns, file, { role: "assistant", id: r.id, ts: r.ts, text, tools });
     }
   }
 
+  // 파일 간 중복 제거는 세션 판정 *뒤에* 한다 — 먼저 하면 재개 복제본(먼저 읽힌 쪽)에 배정된 공유 턴이
+  // 복제본과 함께 버려져 살아남은 세션의 대화 앞부분이 사라진다 (2026-12-05 재현·수정)
   const live = liveSessions(promptIds);
+  const seen = new Set<string>();
   return [...turns]
     .filter(([file]) => live.has(file))
-    .map(([file, list]) => {
-      list.sort((a, b) => a.ts - b.ts);
-      return { file, project: projectOf(file), ts: list[0]!.ts, turns: list, prompts: list.filter((t) => t.role === "user").length };
+    .map(([file, list]) => ({ file, list: list.sort((a, b) => a.ts - b.ts) }))
+    .sort((a, b) => a.list[0]!.ts - b.list[0]!.ts)
+    .map(({ file, list }) => {
+      // 부분적으로 겹치는 두 살아남은 세션: 겹친 턴은 먼저 시작한 세션에만 남긴다
+      const own = list.filter((t) => !seen.has(t.id) && seen.add(t.id));
+      return { file, project: projectOf(file), ts: own[0]?.ts ?? 0, turns: own, prompts: own.filter((t) => t.role === "user").length };
     })
-    .sort((a, b) => a.ts - b.ts);
+    .filter((s) => s.turns.length > 0);
 }
 
 function push(m: Map<string, Turn[]>, file: string, t: Turn): void {
