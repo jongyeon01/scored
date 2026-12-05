@@ -128,6 +128,7 @@ test("재설명 구간 수는 analyze()의 stats.reexplain.n과 같은 기준 (�
   const { analyze } = await import("../src/analyze.ts");
   const shared = [
     user("2026-08-17T10:00:00+09:00", "로그인 버튼을 헤더 오른쪽 끝에 배치해 줘"),
+    assistant("2026-08-17T10:01:00+09:00", "m1", { text: "왼쪽에 배치했습니다" }),
     user("2026-08-17T10:05:00+09:00", "로그인 버튼을 헤더의 오른쪽 끝에 배치해 줘"),
   ];
   const input = [...file("/p/-Users-me-scored/a.jsonl", shared), ...file("/p/-Users-me-scored/b.jsonl", [...shared, user("2026-08-17T10:10:00+09:00", "고마워")])];

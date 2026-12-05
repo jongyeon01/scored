@@ -274,11 +274,14 @@ test("TC-CLI-004-08: 재설명 후보 3개가 09·09·14시 → hourly[9]=2, hou
     [
       ...file("a.jsonl", [
         user("2026-08-17T09:00:00+09:00", ASK),
+        assistant("2026-08-17T09:01:00+09:00", "m1", { text: "왼쪽에 배치했습니다" }),
         user("2026-08-17T09:10:00+09:00", AGAIN),
+        assistant("2026-08-17T09:11:00+09:00", "m2", { tools: ["Edit"] }),
         user("2026-08-17T09:20:00+09:00", "그게 아니라 왼쪽 정렬은 그대로"),
       ]),
       ...file("b.jsonl", [
         user("2026-08-17T13:50:00+09:00", "테스트 코드를 전부 다시 실행해 줘"),
+        assistant("2026-08-17T13:51:00+09:00", "m3", { tools: ["Bash"] }),
         user("2026-08-17T14:00:00+09:00", "테스트 코드를 전부 다시 실행해 줘 제발"),
       ]),
     ],
@@ -316,7 +319,7 @@ test("TC-CLI-004-09: 재설명 문구가 isSidechain 레코드에만 → n=0", a
 test("TC-CLI-004-11·12: 후보 0이어도 필드 존재 {n:0, hourly:[0×24]}, 하위 값은 전부 숫자", async () => {
   const p = await analyze(file("a.jsonl", [user("2026-08-17T09:00:00+09:00", ASK)]), { now: NOW, tz: SEOUL });
   assert.deepEqual(p?.stats.reexplain, { n: 0, hourly: Array(24).fill(0) });
-  const q = await analyze(file("a.jsonl", [user("2026-08-17T09:00:00+09:00", ASK), user("2026-08-17T09:05:00+09:00", AGAIN)]), { now: NOW, tz: SEOUL });
+  const q = await analyze(file("a.jsonl", [user("2026-08-17T09:00:00+09:00", ASK), assistant("2026-08-17T09:01:00+09:00", "m1", { text: "답" }), user("2026-08-17T09:05:00+09:00", AGAIN)]), { now: NOW, tz: SEOUL });
   const r = q!.stats.reexplain!;
   assert.deepEqual(Object.keys(r).sort(), ["hourly", "n"], "n·hourly 외 필드가 실림 (AC-5)");
   assert.ok([r.n, ...r.hourly].every((x) => typeof x === "number"), "숫자 아닌 값이 실림 (AC-5)");
@@ -324,10 +327,18 @@ test("TC-CLI-004-11·12: 후보 0이어도 필드 존재 {n:0, hourly:[0×24]}, 
 });
 
 test("재개 복제본: 공유 구간의 재설명은 한 번만 센다", async () => {
-  const shared = [user("2026-08-17T09:00:00+09:00", ASK), user("2026-08-17T09:05:00+09:00", AGAIN)];
+  const shared = [user("2026-08-17T09:00:00+09:00", ASK), assistant("2026-08-17T09:01:00+09:00", "m1", { text: "답" }), user("2026-08-17T09:05:00+09:00", AGAIN)];
   const p = await analyze(
     [...file("a.jsonl", shared), ...file("b.jsonl", [...shared, user("2026-08-17T09:10:00+09:00", "고마워")])],
     { now: NOW, tz: SEOUL },
   );
   assert.equal(p?.stats.reexplain?.n, 1);
+});
+
+test("TC-CLI-004-13 (analyze): AI 응답 없이 10초 뒤 고쳐 보냄 → n=0", async () => {
+  const p = await analyze(
+    file("a.jsonl", [user("2026-08-17T09:00:00+09:00", ASK), user("2026-08-17T09:00:10+09:00", AGAIN)]),
+    { now: NOW, tz: SEOUL },
+  );
+  assert.equal(p?.stats.reexplain?.n, 0);
 });
