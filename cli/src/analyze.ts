@@ -1,7 +1,7 @@
 // 세션 로그(JSONL 줄) → 05 페이로드 집계 (CLI-001 §2·§3·§4)
 import type { Payload } from "./types.ts";
 import { boundaryDay, localHour, shiftDay, weekday } from "./time.ts";
-import { detectAll, type Prompt as SessionPrompt } from "./reexplain.ts";
+import { detectAll, type Turn } from "./reexplain.ts";
 
 export type Line = [file: string, line: string];
 export type Input = Iterable<Line> | AsyncIterable<Line>;
@@ -123,6 +123,7 @@ export async function analyze(input: Input, { now, tz }: Options): Promise<Paylo
   const prompts: Prompt[] = [];
   const msgs = new Map<string, Msg>(); // message.id 기준 중복 제거
   const results: ToolResult[] = [];
+  const answers: { file: string; ts: number }[] = []; // 파일별 AI 응답 시각 — BR-012 전제(직전 프롬프트 뒤 응답 ≥1) 판단용
 
   for await (const [file, line] of input as AsyncIterable<Line>) {
     const r = parseLine(line);
@@ -131,6 +132,7 @@ export async function analyze(input: Input, { now, tz }: Options): Promise<Paylo
       if (r.text !== null) prompts.push({ file, ts: r.ts, uuid: r.uuid, text: r.text });
       for (const isError of r.results) results.push({ file, ts: r.ts, uuid: r.uuid, isError });
     } else {
+      if (r.texts.length || r.tools.length) answers.push({ file, ts: r.ts }); // 리포트의 assistant 턴과 같은 기준
       let m = msgs.get(r.id);
       if (!m) msgs.set(r.id, (m = { file, ts: r.ts, model: r.model, usage: r.usage, tools: new Map(), blocks: new Map() }));
       for (const [id, name] of r.tools) m.tools.set(id, name);
@@ -146,7 +148,7 @@ export async function analyze(input: Input, { now, tz }: Options): Promise<Paylo
   const day = dayOf(latest);
   // 세션 판정은 중복 제거 *전* 파일별 uuid 집합으로 (제거 후엔 포함 관계가 사라진다)
   const promptsByFile = new Map<string, Set<string>>();
-  const dayByFile = new Map<string, SessionPrompt[]>(); // 파일별 대화 순서 그대로 — 재설명 판정 입력 (BR-012)
+  const dayByFile = new Map<string, Turn[]>(); // 파일별 대화(user·assistant) — 재설명 판정 입력 (BR-012)
   for (const p of prompts) {
     if (dayOf(p.ts) !== day) continue;
     let ids = promptsByFile.get(p.file);
@@ -154,13 +156,15 @@ export async function analyze(input: Input, { now, tz }: Options): Promise<Paylo
     const id = p.uuid ?? `${p.ts}:${p.text}`;
     if (ids.has(id)) continue;
     ids.add(id);
-    (dayByFile.get(p.file) ?? dayByFile.set(p.file, []).get(p.file)!).push({ id, ts: p.ts, text: p.text });
+    (dayByFile.get(p.file) ?? dayByFile.set(p.file, []).get(p.file)!).push({ role: "user", id, ts: p.ts, text: p.text });
   }
+  for (const a of answers)
+    if (dayOf(a.ts) === day) dayByFile.get(a.file)?.push({ role: "assistant", id: "", ts: a.ts, text: "" });
   const live = liveSessions(promptsByFile);
   const sessions = live.size;
 
   // 재설명 집계 (REQ-CLI-004) — 숫자만 싣는다. 원문·id는 페이로드에 넣지 않는다 (AC-5)
-  const tsOf = new Map([...dayByFile.values()].flat().map((p) => [p.id, p.ts]));
+  const tsOf = new Map([...dayByFile.values()].flat().filter((t) => t.role === "user").map((p) => [p.id, p.ts]));
   const reexplain = { n: 0, hourly: Array(24).fill(0) as number[] };
   for (const h of detectAll(dayByFile, live)) {
     reexplain.n++;
