@@ -12,6 +12,7 @@ export type Payload = {
     models: Record<string, number>;
     tools: [string, number][]; // 상위 10
     hourly: { prompts: number[]; tokens: number[] }; // 길이 24
+    reexplain?: { n: number; hourly: number[] }; // BR-012 집계만 (원문은 로컬 리포트에만). 선택 필드 — 구버전 CLI(≤0.1.2)엔 없음
   };
   week: {
     days: string[]; // 길이 7, 오래된→최근
