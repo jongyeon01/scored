@@ -40,6 +40,9 @@ test("TC-CLI-003-01b: 재개 복제 파일은 세션 블록에서 제외", async
   ], DAY, SEOUL);
   assert.equal(sessions.length, 1);
   assert.equal(sessions[0]!.file, "/p/-Users-me-scored/b.jsonl");
+  // 2026-12-05 회귀: 복제본(a)이 먼저 읽혀도 공유 프롬프트·답변이 살아남은 세션(b)에 남아야 한다 (AC-1 "대화 전체")
+  assert.deepEqual(sessions[0]!.turns.map((t) => t.text), ["공유되는 첫 프롬프트", "답변", "이어서 한 프롬프트"]);
+  assert.equal(sessions[0]!.prompts, 2);
 });
 
 test("TC-CLI-003-02: 답변의 `<script>`는 이스케이프되어 텍스트로 렌더", async () => {
