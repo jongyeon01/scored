@@ -1,6 +1,6 @@
 {
   "name": "@jong-yeon/scored",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "AI 코딩 세션의 오늘 하루를 스탯 카드로 만들어 줍니다.",
   "type": "module",
   "bin": { "scored": "dist/index.js" },
