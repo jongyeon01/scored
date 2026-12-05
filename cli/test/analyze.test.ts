@@ -264,3 +264,70 @@ test("TC-CLI-001-17: cache_read_input_tokens는 tokens.in에 합산하지 않는
   assert.equal(p?.week.tokens.at(-1), 350); // week·hourly도 같은 정의
   assert.equal(p?.stats.hourly.tokens[10], 350);
 });
+
+// ── REQ-CLI-004 재설명 구간 (BR-012) ──
+const ASK = "로그인 버튼을 헤더 오른쪽 끝에 배치해 줘";
+const AGAIN = "로그인 버튼을 헤더의 오른쪽 끝에 배치해 줘";
+
+test("TC-CLI-004-08: 재설명 후보 3개가 09·09·14시 → hourly[9]=2, hourly[14]=1, n=3", async () => {
+  const p = await analyze(
+    [
+      ...file("a.jsonl", [
+        user("2026-08-17T09:00:00+09:00", ASK),
+        user("2026-08-17T09:10:00+09:00", AGAIN),
+        user("2026-08-17T09:20:00+09:00", "그게 아니라 왼쪽 정렬은 그대로"),
+      ]),
+      ...file("b.jsonl", [
+        user("2026-08-17T13:50:00+09:00", "테스트 코드를 전부 다시 실행해 줘"),
+        user("2026-08-17T14:00:00+09:00", "테스트 코드를 전부 다시 실행해 줘 제발"),
+      ]),
+    ],
+    { now: NOW, tz: SEOUL },
+  );
+  const r = p?.stats.reexplain;
+  assert.equal(r?.n, 3);
+  assert.equal(r?.hourly[9], 2);
+  assert.equal(r?.hourly[14], 1);
+  assert.equal(r?.hourly.reduce((a, b) => a + b, 0), 3);
+});
+
+test("TC-CLI-004-02: 같은 요청이 서로 다른 세션에 1개씩 → n=0", async () => {
+  const p = await analyze(
+    [
+      ...file("a.jsonl", [user("2026-08-17T09:00:00+09:00", ASK)]),
+      ...file("b.jsonl", [user("2026-08-17T09:05:00+09:00", AGAIN)]),
+    ],
+    { now: NOW, tz: SEOUL },
+  );
+  assert.equal(p?.stats.reexplain?.n, 0);
+});
+
+test("TC-CLI-004-09: 재설명 문구가 isSidechain 레코드에만 → n=0", async () => {
+  const p = await analyze(
+    file("a.jsonl", [
+      user("2026-08-17T09:00:00+09:00", ASK),
+      user("2026-08-17T09:05:00+09:00", AGAIN, { isSidechain: true }),
+    ]),
+    { now: NOW, tz: SEOUL },
+  );
+  assert.equal(p?.stats.reexplain?.n, 0);
+});
+
+test("TC-CLI-004-11·12: 후보 0이어도 필드 존재 {n:0, hourly:[0×24]}, 하위 값은 전부 숫자", async () => {
+  const p = await analyze(file("a.jsonl", [user("2026-08-17T09:00:00+09:00", ASK)]), { now: NOW, tz: SEOUL });
+  assert.deepEqual(p?.stats.reexplain, { n: 0, hourly: Array(24).fill(0) });
+  const q = await analyze(file("a.jsonl", [user("2026-08-17T09:00:00+09:00", ASK), user("2026-08-17T09:05:00+09:00", AGAIN)]), { now: NOW, tz: SEOUL });
+  const r = q!.stats.reexplain!;
+  assert.deepEqual(Object.keys(r).sort(), ["hourly", "n"], "n·hourly 외 필드가 실림 (AC-5)");
+  assert.ok([r.n, ...r.hourly].every((x) => typeof x === "number"), "숫자 아닌 값이 실림 (AC-5)");
+  assert.equal(r.n, 1);
+});
+
+test("재개 복제본: 공유 구간의 재설명은 한 번만 센다", async () => {
+  const shared = [user("2026-08-17T09:00:00+09:00", ASK), user("2026-08-17T09:05:00+09:00", AGAIN)];
+  const p = await analyze(
+    [...file("a.jsonl", shared), ...file("b.jsonl", [...shared, user("2026-08-17T09:10:00+09:00", "고마워")])],
+    { now: NOW, tz: SEOUL },
+  );
+  assert.equal(p?.stats.reexplain?.n, 1);
+});

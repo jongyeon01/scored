@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, writeFile, mkdir, readdir, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { collectSessions, renderReport, pruneOld, writeReport } from "../src/report.ts";
+import { collectSessions, collectReport, renderReport, pruneOld, writeReport } from "../src/report.ts";
 import { user, assistant, file, SEOUL } from "./fixtures.ts";
 
 const DAY = "2026-08-17";
@@ -40,6 +40,9 @@ test("TC-CLI-003-01b: 재개 복제 파일은 세션 블록에서 제외", async
   ], DAY, SEOUL);
   assert.equal(sessions.length, 1);
   assert.equal(sessions[0]!.file, "/p/-Users-me-scored/b.jsonl");
+  // 2026-12-05 회귀: 복제본(a)이 먼저 읽혀도 공유 프롬프트·답변이 살아남은 세션(b)에 남아야 한다 (AC-1 "대화 전체")
+  assert.deepEqual(sessions[0]!.turns.map((t) => t.text), ["공유되는 첫 프롬프트", "답변", "이어서 한 프롬프트"]);
+  assert.equal(sessions[0]!.prompts, 2);
 });
 
 test("TC-CLI-003-02: 답변의 `<script>`는 이스케이프되어 텍스트로 렌더", async () => {
@@ -95,4 +98,40 @@ test("writeReport: 0600 권한으로 저장하고 경로를 반환", async () =>
   const path = await writeReport(dir, DAY, "<p>본문</p>");
   assert.equal(path, join(dir, "2026-08-17.html"));
   assert.equal((await stat(path)).mode & 0o777, 0o600);
+});
+
+// ── REQ-CLI-003 AC-6 재설명 섹션 (BR-012) ──
+test("TC-CLI-003-07: 재설명 구간 1개 → 섹션이 세션 블록보다 앞, 항목 2개, 앵커가 본문 요소 id와 일치", async () => {
+  const { sessions, segments } = await collectReport(
+    file("/p/-Users-me-scored/a.jsonl", [
+      user("2026-08-17T10:00:00+09:00", "로그인 버튼을 헤더 오른쪽 끝에 배치해 줘"),
+      assistant("2026-08-17T10:01:00+09:00", "m1", { text: "왼쪽에 배치했습니다" }),
+      user("2026-08-17T10:05:00+09:00", "로그인 버튼을 헤더의 오른쪽 끝에 배치해 줘"),
+    ]), DAY, SEOUL);
+  assert.equal(segments.length, 1);
+  const html = renderReport(sessions, DAY, SEOUL, segments);
+  const section = html.indexOf("다시 설명했을 수 있는 구간");
+  assert.ok(section > 0 && section < html.indexOf("<h2>scored"), "섹션이 세션 블록보다 앞에 있지 않음");
+  const hrefs = [...html.matchAll(/href="#(p-\d+)"/g)].map((m) => m[1]!);
+  assert.equal(hrefs.length, 2);
+  for (const h of hrefs) assert.ok(html.includes(`id="${h}"`), `앵커 대상 없음: ${h}`);
+});
+
+test("TC-CLI-003-08: 재설명 후보 0 → 섹션 자리에 빈 상태 문구", async () => {
+  const { sessions, segments } = await collectReport(
+    file("/p/-Users-me-scored/a.jsonl", [user("2026-08-17T10:00:00+09:00", "첫 번째 프롬프트입니다")]), DAY, SEOUL);
+  const html = renderReport(sessions, DAY, SEOUL, segments);
+  assert.ok(html.includes("오늘은 다시 설명한 구간이 보이지 않아요"));
+});
+
+test("재설명 구간 수는 analyze()의 stats.reexplain.n과 같은 기준 (재개 복제본 포함 입력)", async () => {
+  const { analyze } = await import("../src/analyze.ts");
+  const shared = [
+    user("2026-08-17T10:00:00+09:00", "로그인 버튼을 헤더 오른쪽 끝에 배치해 줘"),
+    user("2026-08-17T10:05:00+09:00", "로그인 버튼을 헤더의 오른쪽 끝에 배치해 줘"),
+  ];
+  const input = [...file("/p/-Users-me-scored/a.jsonl", shared), ...file("/p/-Users-me-scored/b.jsonl", [...shared, user("2026-08-17T10:10:00+09:00", "고마워")])];
+  const { segments } = await collectReport(input, DAY, SEOUL);
+  const p = await analyze(input, { now: new Date("2026-08-17T12:00:00+09:00"), tz: SEOUL });
+  assert.equal(segments.flat().length - segments.length, p!.stats.reexplain!.n);
 });

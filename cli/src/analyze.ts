@@ -1,6 +1,7 @@
 // 세션 로그(JSONL 줄) → 05 페이로드 집계 (CLI-001 §2·§3·§4)
 import type { Payload } from "./types.ts";
 import { boundaryDay, localHour, shiftDay, weekday } from "./time.ts";
+import { detectAll, type Prompt as SessionPrompt } from "./reexplain.ts";
 
 export type Line = [file: string, line: string];
 export type Input = Iterable<Line> | AsyncIterable<Line>;
@@ -145,13 +146,26 @@ export async function analyze(input: Input, { now, tz }: Options): Promise<Paylo
   const day = dayOf(latest);
   // 세션 판정은 중복 제거 *전* 파일별 uuid 집합으로 (제거 후엔 포함 관계가 사라진다)
   const promptsByFile = new Map<string, Set<string>>();
+  const dayByFile = new Map<string, SessionPrompt[]>(); // 파일별 대화 순서 그대로 — 재설명 판정 입력 (BR-012)
   for (const p of prompts) {
     if (dayOf(p.ts) !== day) continue;
     let ids = promptsByFile.get(p.file);
     if (!ids) promptsByFile.set(p.file, (ids = new Set()));
-    ids.add(p.uuid ?? `${p.ts}:${p.text}`);
+    const id = p.uuid ?? `${p.ts}:${p.text}`;
+    if (ids.has(id)) continue;
+    ids.add(id);
+    (dayByFile.get(p.file) ?? dayByFile.set(p.file, []).get(p.file)!).push({ id, ts: p.ts, text: p.text });
   }
-  const sessions = liveSessions(promptsByFile).size;
+  const live = liveSessions(promptsByFile);
+  const sessions = live.size;
+
+  // 재설명 집계 (REQ-CLI-004) — 숫자만 싣는다. 원문·id는 페이로드에 넣지 않는다 (AC-5)
+  const tsOf = new Map([...dayByFile.values()].flat().map((p) => [p.id, p.ts]));
+  const reexplain = { n: 0, hourly: Array(24).fill(0) as number[] };
+  for (const h of detectAll(dayByFile, live)) {
+    reexplain.n++;
+    reexplain.hourly[localHour(tsOf.get(h.id)!, tz)]!++;
+  }
 
   const dayPrompts = dedupe(prompts.filter((p) => dayOf(p.ts) === day));
   const dayMsgs = [...msgs.values()].filter((m) => dayOf(m.ts) === day);
@@ -236,6 +250,7 @@ export async function analyze(input: Input, { now, tz }: Options): Promise<Paylo
       models,
       tools: rank(toolCount).slice(0, 10),
       hourly,
+      reexplain,
     },
     week,
     fun: {
