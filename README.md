@@ -1,36 +1,212 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+> ⚠️ **저작권 고지**: 이 저장소는 오픈소스가 아닙니다. All Rights Reserved — 사전 서면 허가 없는 복제·수정·배포·상업적 이용을 금지합니다. 단, `cli/` 디렉터리(npm 패키지 `@jong-yeon/scored`)는 MIT 라이선스입니다. 자세한 내용은 [LICENSE](./LICENSE) · [cli/LICENSE](./cli/LICENSE) 참조.
 
-## Getting Started
+<div align="center">
 
-First, run the development server:
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="public/wordmark-dark.png" />
+  <img src="public/wordmark.png" alt="scored" width="240" />
+</picture>
+
+### 흩어진 AI 코딩 기록을, 한눈에.
+
+Claude Code로 보낸 **오늘 하루**를 스탯 카드 한 장으로 만들어 주는 서비스 — 분석은 전부 내 컴퓨터에서
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npx @jong-yeon/scored
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+**[scored.kr](https://scored.kr)**
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+<img src=".github/assets/readme/landing.png" alt="scored 랜딩 — 명령어 복사 CTA와 샘플 성적표 2장" width="860" />
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+</div>
 
-## Learn More
+<br />
 
-To learn more about Next.js, take a look at the following resources:
+## 목차
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+1. [왜 만들었나](#왜-만들었나)
+2. [무엇을 하나](#무엇을-하나)
+3. [기술 스택](#기술-스택)
+4. [아키텍처](#아키텍처)
+5. [기술적 판단과 트러블슈팅](#기술적-판단과-트러블슈팅)
+6. [품질 지표](#품질-지표)
+7. [개발 방식](#개발-방식)
+8. [로컬 실행](#로컬-실행)
+9. [문서 · 라이선스](#문서--라이선스)
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## 왜 만들었나
 
-## Deploy on Vercel
+> **"오늘 AI랑 뭘 그렇게 오래 했지?"**
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Claude Code를 하루 종일 써도 남는 것은 대화 기록 파일(JSONL)뿐입니다. 프롬프트를 몇 번 보냈는지, 어느 시간대에 몰렸는지, 어떤 도구를 가장 많이 썼는지, 같은 요구를 몇 번 다시 설명했는지 — 돌아볼 수단이 없습니다.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+문제는 그 기록에 **대화 원문**이 들어 있다는 점입니다. 코드, 경로, 때로는 비밀값까지 섞여 있어서 "파일을 올리면 분석해 드립니다"는 답이 될 수 없습니다. 그래서 scored는 **무업로드 · 비로그인 · 무백엔드**로 만들었습니다. 집계는 사용자 컴퓨터의 CLI가 하고, 웹은 숫자만 받아 그립니다.
+
+## 무엇을 하나
+
+| | 단계 | 내용 |
+|:---:|---|---|
+| ⌨️ | **실행** | 터미널에서 `npx @jong-yeon/scored` 한 줄. 설치도 로그인도 없습니다 |
+| 🧮 | **로컬 집계** | `~/.claude/projects`의 세션 기록을 읽기만 하고, 이 컴퓨터에서 숫자로 집계합니다 |
+| 🎰 | **공개 연출 · 성적표** | 브라우저가 열리고 지표 카운트업 → 등급 릴 정지 → 스탯 카드가 공개됩니다 |
+| 🔗 | **공유** | 카드 PNG 저장 또는 링크 복사. 링크 미리보기(OG)도 카드와 같은 구성입니다 |
+
+### 핵심 기능
+
+- **스탯 카드** — 지표 6줄(프롬프트 · 세션 · 토큰 · 활동 시간 · 최다 도구 · 최다 문장) + 오늘의 유형 + 등급(S · A+ · A · B+ · B · C). 카드 · 공유 이미지 · OG가 같은 구성입니다.
+- **공개 연출** — 재미 장치는 v1에 이것 하나만 넣었습니다. 3초 남짓이고 건너뛸 수 있으며, `prefers-reduced-motion`이면 연출 없이 바로 카드를 보여줍니다.
+- **대시보드** — 24시간 타임라인, 7일 추이와 요일×시간 히트맵, 등급 산출 내역, 도구 · 모델, 프롬프트 길이 분포와 자주 쓴 문장 · 단어.
+- **로컬 대화 리포트** — 그날 대화 전체를 `~/.scored/{날짜}.html`로 저장해 두 번째 탭으로 엽니다. 원문은 URL에도 서버에도 실리지 않습니다.
+- **재설명 구간** — AI가 답한 뒤 같은 요구를 다시 설명한 지점을 찾아 타임라인에 표시합니다. 런칭 후 받은 사용자 피드백으로 추가한 기능입니다.
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src=".github/assets/readme/reveal.png" alt="공개 연출 — 지표 카운트업 후 등급 릴이 도는 장면" />
+      <p align="center"><b>공개 연출</b><br /><sub>지표가 차오른 뒤 등급 릴이 감속하며 멈춥니다</sub></p>
+    </td>
+    <td width="50%" valign="top">
+      <img src=".github/assets/readme/report.png" alt="성적표 — 오늘의 유형, 등급, 지표 6줄" />
+      <p align="center"><b>성적표</b><br /><sub>유형 · 등급 · 지표 6줄 + 공유</sub></p>
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2" valign="top" align="center">
+      <img src=".github/assets/readme/dashboard.png" alt="대시보드 — 24시간 타임라인, 주간 추이, 히트맵, 등급 산출 내역" width="560" />
+      <p align="center"><b>대시보드</b><br /><sub>타임라인의 점은 "다시 설명"한 시각입니다</sub></p>
+    </td>
+  </tr>
+</table>
+
+<sub>스크린샷은 샘플 데이터로 찍었습니다. 실제 사용 기록이 아닙니다.</sub>
+
+## 기술 스택
+
+| 영역 | 기술 |
+|---|---|
+| **Frontend** | Next.js 16 (App Router) · React 19 · TypeScript |
+| **Styling** | Tailwind CSS v4 · shadcn/ui · CSS `light-dark()` 테마 |
+| **CLI** | Node.js 18+ · **런타임 의존성 0** (내장 모듈만) · npm `@jong-yeon/scored` |
+| **Backend** | 없음 — DB · 인증 · 서버 상태 없음. 동적 OG 이미지(`/api/og`)만 서버에서 그립니다 |
+| **Infra** | Vercel (`main` 자동 배포) |
+| **Observability** | Sentry · GA4 · Microsoft Clarity (키가 없으면 전부 꺼짐) |
+| **Testing** | Node.js test runner · Playwright |
+
+## 아키텍처
+
+서버가 데이터를 받지 않는 구조입니다. **결과는 URL의 `#` 뒤 조각에만 실리고, 브라우저는 이 조각을 서버로 보내지 않습니다.**
+
+```
+사용자 컴퓨터   npx @jong-yeon/scored
+                  → ~/.claude/projects/**/*.jsonl 스트리밍 집계
+                  → 집계 JSON → deflate-raw → base64url
+                  → scored.kr/report?from=cli#<data> 를 브라우저로 연다
+                  → ~/.scored/{날짜}.html (대화 원문, 로컬 전용)
+브라우저        #<data> 디코딩 → 공개 연출 → 성적표 · 대시보드
+                  → 주소창에서 해시 즉시 제거 (데이터는 메모리에만)
+```
+
+| 원칙 | 내용 |
+|---|---|
+| **해시 = 무업로드** | 집계 결과는 URL 프래그먼트로만 전달합니다. 서버 로그에도 남지 않습니다. 쿼리를 쓰는 곳은 공유 버튼을 눌렀을 때 만드는 OG 요약 스탯 하나뿐이고, 이 예외는 `/how`에 고지합니다. |
+| **주소창 즉시 정리** | 결과 페이지에 들어오면 `history.replaceState`로 해시를 지웁니다. 주소창을 실수로 복사해 자주 쓴 문장이 새어 나가는 일을 막기 위해서입니다. |
+| **외부 전송은 게이트 뒤에** | GA4 · Sentry · Clarity는 환경변수가 없으면 로드조차 하지 않습니다. Sentry는 이벤트 URL과 브레드크럼에서 해시를 떼고 보내고, 세션 리플레이는 쓰지 않습니다. Clarity는 `/report`에서 아예 로드하지 않습니다. |
+| **CLI 의존성 0** | 남의 로그를 읽는 도구라서 공급망 표면을 0으로 유지합니다. 네트워크 호출도 하지 않습니다. |
+| **판정은 한 곳에서** | 등급 · 유형 판정은 `src/lib/judge.ts` 하나에 둡니다. 카드 · OG · 대시보드가 같은 함수를 씁니다. |
+
+자세한 구조는 [ARCHITECTURE.md](./ARCHITECTURE.md)에 있습니다.
+
+## 기술적 판단과 트러블슈팅
+
+### 1. 공개 연출이 LCP를 3.5초로 밀어냈다
+
+- **현상**: CLI로 들어온 `/report`의 LCP가 **3,484ms**로 예산(2.5초)을 넘었습니다.
+- **원인**: 처음 그려지는 h1이 LCP 후보였다가, 3초 연출이 끝나고 나타나는 **카드 h2가 더 커서 LCP가 그 시점으로 갱신**됐습니다. LCP는 요소 박스가 아니라 글자가 실제로 차지하는 면적으로 잽니다. 실측값은 카드 h2 17,516, `text-sm` 빌드업 문구 808이었습니다.
+- **해결**: 연출을 줄이지도, 예산 예외를 두지도 않았습니다. 첫 프레임의 빌드업 문구를 디자인 시스템의 display 스케일로 키웠습니다. `text-4xl`(10,279)로는 부족했고 `text-6xl`(22,188)에서 h2를 넘었습니다.
+- **결과**: 로컬 LCP **3,484ms → 52ms**. "스테이지에 카드 h2보다 큰 텍스트가 하나는 있어야 한다"는 규칙을 실측 표와 함께 [ANIMATION.md](./ANIMATION.md)에 남겼습니다.
+
+### 2. 오류 수집이 "무업로드" 약속을 깰 뻔했다
+
+- **현상**: Sentry를 붙이면 오류 이벤트에 현재 URL이 실립니다. `/report#<해시>`의 해시에는 자주 쓴 문장이 들어 있습니다.
+- **해결**: 이벤트 `request.url`과 브레드크럼의 `url` · `to` · `from`에서 해시와 `?from`을 지우고, 세션 리플레이 0 · `sendDefaultPii: false`로 설정했습니다. 크래시가 주소창 정리보다 먼저 나서 **해시가 URL에 남은 최악의 경우**를 재현한 뒤, 전송 바이트에서 해시 문자열이 하나도 검출되지 않는 것을 확인했습니다.
+- **부수 발견**: React 오류 바운더리가 렌더 오류를 삼켜서 `window.onerror`까지 오지 않았습니다. `error.tsx`에서 직접 `captureException`을 호출하게 했습니다.
+
+### 3. 테스트 알림은 오는데 실제 알림은 오지 않았다
+
+- **현상**: 프로덕션에서 예외를 일으켜도 Sentry 알림 메일이 오지 않았습니다.
+- **원인**: 추측 두 번이 모두 빗나간 뒤, 전송 요청 본문을 직접 열어 보고 바로 찾았습니다. 이벤트는 처음부터 정상 접수됐고, environment가 **`vercel-production`**이라 알림 규칙의 environment 필터에 걸리지 않았던 것입니다. Sentry의 "Send Test Notification"은 규칙의 조건을 건너뛰고 액션만 실행하기 때문에 테스트는 통과했습니다.
+- **교훈**: 이 값은 Vercel 배포에서만 생기므로 로컬 프로덕션 빌드 검증으로는 찾을 수 없는 결함이었습니다. 관측할 수 있는 지점이 있으면 가설보다 먼저 확인합니다.
+
+### 4. `<Script id="clarity">`가 Clarity를 죽였다
+
+- **현상**: Clarity를 붙였는데 모든 기기에서 레코딩이 0건이었습니다.
+- **원인**: 브라우저는 id가 있는 요소를 `window[id]`로 노출합니다. 로더의 `c[a]=c[a]||function(){}`가 `window.clarity`에서 **`<script>` 요소**를 보고 함수 정의를 건너뛰었고, 이어진 `clarity("metadata")` 호출이 TypeError로 끝났습니다.
+- **해결**: id를 `ms-clarity`로 바꿨습니다. 이어서 clarity.js 소스를 읽어 보니 URL의 쿼리는 가리지만 `#` 뒤는 그대로 보냈습니다. 마스킹으로는 막을 수 없어서 **`/report`에서는 스크립트 로드 자체를 차단**하고, `/how`의 외부 전송 고지도 함께 고쳤습니다.
+
+### 5. 세션은 파일 단위가 아니다
+
+- **현상**: 실데이터로 재 보니 프롬프트가 **46% 부풀어**(하루 15개 → 28개) 있었고, 세션은 2배(실제 대화 2개 → 파일 4개)로 잡혔습니다. 등급 산식에 들어가는 지표라, 그대로 두면 모든 사용자의 등급이 부풀려진 채 런칭될 상황이었습니다.
+- **원인**: Claude Code는 세션을 재개할 때 기존 `.jsonl`을 **통째로 복제한 새 파일**을 만듭니다. 파일 개수를 세션 개수로 세면 같은 대화가 두 번 잡힙니다.
+- **해결**: 프롬프트 `uuid`로 중복을 제거하고, 프롬프트 집합이 다른 파일에 완전히 포함되는 파일은 재개 복제본으로 보고 세션에서 뺍니다. 세션 판정은 **중복 제거 전**에 해야 합니다. 제거하고 나면 포함 관계가 사라지기 때문입니다. 이 판정은 `cli/src/analyze.ts` 한 곳에 두고 로컬 리포트도 같은 판정을 씁니다. 이후 로컬 리포트에서 같은 순서 결함이 한 번 더 나왔고, 테스트로 재현한 뒤 고쳤습니다.
+
+## 품질 지표
+
+| 항목 | 결과 | 기준 · 시점 |
+|---|---|---|
+| LCP (프로덕션) | **708ms** · CLS 0.00 | 예산 2.5초 · 모바일 Slow 4G · CPU 4x · 2026-09 측정 |
+| Lighthouse 접근성 | **100** | 랜딩 · `/how` · `/report` · 모바일 · 2026-09 측정 |
+| 공개 연출 프레임 | 중앙값 **16.7ms** · 드롭 0 | 60fps · 216프레임 · 2026-08 측정 |
+| 단위 테스트 | 웹 **75개** · CLI **64개** | 판정 · 인코딩 · 연출 타임라인 · URL 스크럽 · 집계 · 재설명 감지 |
+| E2E | Playwright 2개 | 핵심 플로우(`report`) · 메타데이터 회귀(`seo`) |
+| CLI 런타임 의존성 | **0개** | Node.js 내장 모듈만 사용 |
+
+## 개발 방식
+
+1인 개발로 **한 달 만에 출시**했습니다. 2026-08-11에 착수해 2026-09-10에 런칭했습니다.
+
+- **문서 주도 개발** — 기획(PLAN · MVP) → 요구사항(PRD) 순서로 화면 · 규칙 · 이벤트에 ID(SCR · BR · EVT…)를 붙였습니다. 화면은 7개 상한으로 시작해 6개로 끝냈고, 범위를 넘는 아이디어는 전부 백로그로 보냈습니다.
+- **재미 장치는 하나만** — "재미를 빼도 지표만으로 쓸모가 있는가"를 기준으로 삼았습니다. 두 번째 재미 아이디어는 구현하지 않습니다.
+- **판정 로직은 TDD** — 등급 릴 착지처럼 눈으로 검증할 수 없는 로직(16스텝이 약 1초 만에 지나갑니다)은 실패하는 테스트를 먼저 쓰고 구현했습니다.
+- **실측 우선** — LCP · 60fps · 대비 · 전송 바이트를 브라우저에서 직접 쟀습니다. 라이브러리(GSAP)를 넣을지는 도입 조건 3개를 먼저 적고 실측으로 판단했고, 결국 감속 곡선 하나(`easeOutQuad` → `easeOutCubic`)로 해결해 넣지 않았습니다.
+- **브랜치 → `main` 자동 배포** — 모든 변경은 작업 브랜치에서 하고, 머지된 트리에서 테스트를 다시 돌린 뒤 배포합니다.
+- **런칭 후 피드백 반영** — Threads 댓글로 받은 "같은 요구를 다시 설명한 구간만 보고 싶다"는 요청을 재설명 구간으로 구현했습니다. 판정 규칙은 제작자 로그에 사람이 라벨을 붙여 정밀도를 재며 두 번 고쳤습니다(CLI 0.1.3).
+- **AI 페어 프로그래밍** — Claude Code를 주 개발 도구로 썼습니다. scored가 분석하는 바로 그 로그입니다.
+
+## 로컬 실행
+
+<details>
+<summary><b>웹 · CLI 실행 방법</b></summary>
+
+<br />
+
+Node.js 20.9 이상(웹) · 18 이상(CLI)이 필요합니다. 환경변수는 전부 선택 사항이며, 비워 두면 GA4 · Sentry · Clarity가 꺼진 채로 동작합니다([`.env.example`](./.env.example)).
+
+```bash
+# 웹
+npm install
+npm run dev          # http://localhost:3000
+npm test             # 단위 테스트
+npm run test:e2e     # E2E (Playwright)
+
+# CLI
+cd cli
+npm test             # node:test, 빌드 없이 실행
+npm run build        # tsc → dist/
+node dist/index.js
+```
+
+CLI는 `scored.kr`로 브라우저를 엽니다(도메인 고정). CLI 자체의 사용법은 [cli/README.md](./cli/README.md)에 있습니다.
+
+</details>
+
+## 문서 · 라이선스
+
+| 문서 | 내용 |
+|---|---|
+| [ARCHITECTURE.md](./ARCHITECTURE.md) | 데이터 흐름, 디렉터리 구조, 세션 판정 |
+| [DESIGN.md](./DESIGN.md) | 디자인 토큰, 타이포그래피, 다크 모드, 아이콘 규칙 |
+| [ANIMATION.md](./ANIMATION.md) | 공개 연출 타임라인, 이징, LCP 규칙 |
+| [cli/README.md](./cli/README.md) | CLI가 읽는 것 · 쓰는 것 · 네트워크로 보내는 것 |
+
+Copyright (c) 2026. **All Rights Reserved.** 열람만 가능하며 사용 권한은 주어지지 않습니다 — [LICENSE](./LICENSE). `cli/`는 **MIT** — [cli/LICENSE](./cli/LICENSE)
