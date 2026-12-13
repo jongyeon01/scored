@@ -1,23 +1,12 @@
 // 07 GET /api/og — 결과별 동적 OG (REQ-SHARE-003). 무DB·무상태, 쿼리 불량은 기본 이미지 폴백
 import { ImageResponse } from "next/og";
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
 import { parseOg, type OgParams } from "@/lib/og.ts";
 import { TYPE_NAMES } from "@/lib/judge.ts";
 import { duration, num } from "@/lib/format.ts";
+import { BG, DefaultOg, FG, MUTED, OG_SIZE, PRIMARY, ogFonts } from "@/lib/og-card.tsx";
 
-// 공유 카드·OG는 테마 무관 라이트 고정 (DESIGN.md) — opengraph-image.tsx와 동일 팔레트
-const BG = "#ffffff";
-const FG = "#292524";
-const MUTED = "#78716c";
-const PRIMARY = "#00713f"; // oklch(0.5 0.15 150) 근사 — satori는 oklch 미지원
-const SIZE = { width: 1200, height: 630 };
 // 07: CDN 1일 재사용 + 백그라운드 갱신. immutable 금지 — 서버 코드 변경 시 이미지가 달라져야 함
 const HEADERS = { "Cache-Control": "public, s-maxage=86400, stale-while-revalidate=604800" };
-
-const font = await readFile(
-  join(process.cwd(), "node_modules/pretendard/dist/public/static/Pretendard-Bold.otf"),
-);
 
 // 카드 지표 ①~⑤ — 값 있는 것만 (최다 문장 ⑥은 BR-006으로 OG 금지)
 function metrics(q: OgParams): string[] {
@@ -50,20 +39,9 @@ export async function GET(req: Request) {
       <div style={{ display: "flex", fontSize: 30, color: MUTED }}>{metrics(q).join(" · ")}</div>
     </div>
   ) : (
-    // 폴백 — 정적 OG(opengraph-image.tsx)와 동일 메시지 (ERR-OG-001 대응)
-    <div style={{ width: "100%", height: "100%", background: BG, color: FG, display: "flex", flexDirection: "column", justifyContent: "space-between", padding: 80 }}>
-      <div style={{ display: "flex", fontSize: 40, color: PRIMARY }}>scored</div>
-      <div style={{ display: "flex", flexDirection: "column", fontSize: 76, lineHeight: 1.3, letterSpacing: -2 }}>
-        <div>흩어진 AI 코딩 기록을,</div>
-        <div>한눈에.</div>
-      </div>
-      <div style={{ display: "flex", fontSize: 32, color: MUTED }}>npx @jong-yeon/scored · 서버 전송 0</div>
-    </div>
+    // 폴백 — 정적 OG와 같은 컴포넌트 (ERR-OG-001 대응)
+    <DefaultOg />
   );
 
-  return new ImageResponse(body, {
-    ...SIZE,
-    headers: HEADERS,
-    fonts: [{ name: "Pretendard", data: font, weight: 700, style: "normal" }],
-  });
+  return new ImageResponse(body, { ...OG_SIZE, headers: HEADERS, fonts: ogFonts });
 }
