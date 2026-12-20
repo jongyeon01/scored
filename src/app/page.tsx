@@ -2,6 +2,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { CommandCta } from "@/components/landing/command-cta";
+import { Faq } from "@/components/landing/faq";
 import { StatCard } from "@/components/report/stat-card";
 import { SAMPLE, SAMPLE_MARATHON } from "@/lib/sample.ts";
 import { Badge } from "@/components/ui/badge";
@@ -62,6 +63,8 @@ export default function Home() {
           </div>
         </section>
       </div>
+
+      <Faq />
 
       <footer className="mt-24 flex flex-wrap items-center gap-6 border-t border-border pt-8 text-sm text-muted-foreground">
         {/* EL-LAND-006 */}
