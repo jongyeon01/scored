@@ -136,3 +136,28 @@ test("재설명 구간 수는 analyze()의 stats.reexplain.n과 같은 기준 (�
   const p = await analyze(input, { now: new Date("2026-08-17T12:00:00+09:00"), tz: SEOUL });
   assert.equal(segments.flat().length - segments.length, p!.stats.reexplain!.n);
 });
+
+// ── REQ-CLI-003 AC-7 검색·필터 (화면 동작은 e2e/local-report.spec.ts) ──
+const two = [
+  ...file("/p/-Users-me-shop/a.jsonl", [user("2026-08-17T10:00:00+09:00", "제목 \"><img src=x onerror=alert(1)> 확인")]),
+  ...file("/p/-Users-me-blog/b.jsonl", [user("2026-08-17T11:00:00+09:00", "블로그 글을 고쳐줘")]),
+];
+
+test("TC-CLI-003-09: CSP가 외부 요청을 막고, 허용 해시가 실린 스크립트와 일치", async () => {
+  const { createHash } = await import("node:crypto");
+  const html = renderReport(await collectSessions(two, DAY, SEOUL), DAY, SEOUL);
+  const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]!);
+  assert.equal(scripts.length, 1);
+  assert.ok(html.includes("default-src 'none'"));
+  assert.ok(html.includes(`script-src 'sha256-${createHash("sha256").update(scripts[0]!).digest("base64")}'`), "해시 불일치 — 검색이 통째로 죽는다");
+  assert.ok(!/<(?:link|img|iframe)\b|\ssrc=(?!x onerror)/.test(html), "외부 요청 요소가 있음");
+});
+
+test("TC-CLI-003-10: 세션 목록의 제목도 이스케이프, 세션 1개면 목록 없음", async () => {
+  const sessions = await collectSessions(two, DAY, SEOUL);
+  const html = renderReport(sessions, DAY, SEOUL);
+  assert.ok(!html.includes("<img"));
+  assert.equal([...html.matchAll(/<button type="button" value="\d+">/g)].length, 2);
+  const one = renderReport(sessions.slice(0, 1), DAY, SEOUL);
+  assert.ok(!one.includes("<nav") && !one.includes('class="wide"'));
+});

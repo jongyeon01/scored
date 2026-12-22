@@ -5,6 +5,7 @@ import { parseLine, liveSessions, type Input } from "./analyze.ts";
 import { boundaryDay, shiftDay } from "./time.ts";
 import { detectAll, segments } from "./reexplain.ts";
 import { CPY } from "./copy.ts";
+import { CSP, FILTER_CSS, SCRIPT, filterBar, sessionNav } from "./report-filter.ts";
 
 // id: user = uuid(없으면 ts:text), assistant = message.id — 중복 제거 키이자 재설명 앵커(#p-{id})의 원천
 export type Turn = { role: "user" | "assistant"; id: string; ts: number; text: string; tools: string[] };
@@ -111,23 +112,29 @@ export function renderReport(sessions: Session[], day: string, tz: string, segs:
   const reexplain = `<section class="re"><h2>${esc(CPY["LOCAL-001"])}</h2>${segs.length
     ? `<p class="sub">${esc(CPY["LOCAL-003"])}</p>\n${items}`
     : `<p class="sub">${esc(CPY["LOCAL-002"])}</p>`}</section>`;
-  const body = sessions.map((s) => {
+  const titles = sessions.map((s) => esc(sessionTitle(s, tz)));
+  const body = sessions.map((s, i) => {
     const turns = s.turns.map((t) => {
       const tools = t.tools.map((name) => `<div class="tool">▸ ${esc(name)}</div>`).join("");
       const text = t.text ? `<div class="body">${esc(t.text)}</div>` : "";
       const id = t.role === "user" ? ` id="${anchor.get(t.id)}"` : "";
       return `<div class="t${t.role === "user" ? " me" : ""}"${id}><div class="who">${t.role === "user" ? "나" : "Claude"} · ${hhmm(t.ts, tz)}</div>${text}${tools}</div>`;
     }).join("\n");
-    return `<h2>${esc(sessionTitle(s, tz))}</h2>\n${turns}`;
+    return `<section class="ses"><h2>${titles[i]}</h2>\n${turns}</section>`;
   }).join("\n");
 
-  return `<!doctype html><html lang="ko"><head><meta charset="utf-8">
+  return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${CSP}">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
-<title>${day} 대화 기록 — scored</title><style>${CSS}</style></head><body>
+<title>${day} 대화 기록 — scored</title><style>${CSS}
+${FILTER_CSS}</style></head><body${sessions.length > 1 ? ' class="wide"' : ""}>
+${sessionNav(titles)}<main>
 <h1>${day} 대화 기록</h1>
 <p class="sub">세션 ${sessions.length}개 · 프롬프트 ${total}개 · 이 파일은 내 컴퓨터에만 있습니다 (최근 7일치만 보관)</p>
+${filterBar(titles)}
 ${reexplain}
 ${body}
+<p class="none" hidden>${CPY["LOCAL-014"]}</p>
+</main><script>${SCRIPT}</script>
 </body></html>`;
 }
 
