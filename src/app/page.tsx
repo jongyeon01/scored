@@ -81,6 +81,14 @@ export default function Home() {
         <a href={contactHref()} className="underline-offset-4 hover:underline">
           문의
         </a>
+        <a
+          href="https://www.jongyeon.dev"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="underline-offset-4 hover:underline"
+        >
+          by BANKAN
+        </a>
       </footer>
     </main>
   );
