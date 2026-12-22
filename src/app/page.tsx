@@ -68,7 +68,7 @@ export default function Home() {
 
       <footer className="mt-24 flex flex-wrap items-center gap-6 border-t border-border pt-8 text-sm text-muted-foreground">
         {/* EL-LAND-006 */}
-        <a href="https://github.com/kjjyyy01/scored" className="underline-offset-4 hover:underline" target="_blank" rel="noopener noreferrer">
+        <a href="https://github.com/jongyeon01/scored" className="underline-offset-4 hover:underline" target="_blank" rel="noopener noreferrer">
           GitHub
         </a>
         <Link href="/how" className="underline-offset-4 hover:underline">
