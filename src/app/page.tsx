@@ -2,7 +2,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { CommandCta } from "@/components/landing/command-cta";
+import { Contact } from "@/components/landing/contact";
 import { Faq } from "@/components/landing/faq";
+import { contactHref } from "@/lib/contact.ts";
 import { StatCard } from "@/components/report/stat-card";
 import { SAMPLE, SAMPLE_MARATHON } from "@/lib/sample.ts";
 import { Badge } from "@/components/ui/badge";
@@ -65,6 +67,7 @@ export default function Home() {
       </div>
 
       <Faq />
+      <Contact />
 
       <footer className="mt-24 flex flex-wrap items-center gap-6 border-t border-border pt-8 text-sm text-muted-foreground">
         {/* EL-LAND-006 */}
@@ -74,6 +77,10 @@ export default function Home() {
         <Link href="/how" className="underline-offset-4 hover:underline">
           처리 방식
         </Link>
+        {/* EL-LAND-009 */}
+        <a href={contactHref()} className="underline-offset-4 hover:underline">
+          문의
+        </a>
       </footer>
     </main>
   );

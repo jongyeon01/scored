@@ -12,6 +12,7 @@ import { ShareSheet } from "./share-sheet";
 import { Dashboard } from "./dashboard";
 import { track } from "@/lib/analytics.ts";
 import { ChevronDown } from "lucide-react";
+import { ContactLink } from "@/components/contact-link";
 import { Button } from "@/components/ui/button";
 
 type State =
@@ -122,6 +123,10 @@ export function ReportClient() {
         <Button nativeButton={false} render={<Link href="/" />} className="h-11 w-fit px-5">
           처음으로
         </Button>
+        {/* EL-RES-006 */}
+        <p className="text-sm text-muted-foreground">
+          다시 해도 안 되면 알려주세요. <ContactLink errorCode={state.code} />
+        </p>
       </div>
     );
   }
@@ -171,6 +176,11 @@ export function ReportClient() {
       <div className="mt-6">
         <Dashboard payload={state.payload} entry={state.entry} onFirstView={() => track("dashboard_viewed")} />
       </div>
+
+      {/* EL-RPT-009 — 공유 CTA와 경쟁하지 않게 맨 끝에 한 줄 */}
+      <p className="mt-6 text-sm text-muted-foreground">
+        결과가 이상하거나 바라는 점이 있나요? <ContactLink />
+      </p>
     </div>
   );
 }
