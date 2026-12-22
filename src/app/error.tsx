@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import Link from "next/link";
 import * as Sentry from "@sentry/nextjs";
+import { ContactLink } from "@/components/contact-link";
 import { Button } from "@/components/ui/button";
 
 export default function Error({ error, retry }: { error: Error & { digest?: string }; retry: () => void }) {
@@ -25,6 +26,9 @@ export default function Error({ error, retry }: { error: Error & { digest?: stri
           처음으로
         </Button>
       </div>
+      <p className="text-sm text-muted-foreground">
+        다시 해도 안 되면 알려주세요. <ContactLink errorCode="ERR-APP-001" />
+      </p>
     </main>
   );
 }
