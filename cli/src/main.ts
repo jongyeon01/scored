@@ -13,6 +13,7 @@ export type Deps = {
   now: Date;
   tz: string;
   open: (url: string) => Promise<void>;
+  waitEnter?: () => Promise<boolean>; // 미지정(비대화형)이면 기다리지 않고 연다. false = 입력이 닫힘
   out: (line: string) => void;
   err: (line: string) => void;
   version: string;
@@ -52,15 +53,6 @@ export async function main(argv: string[], d: Deps): Promise<number> {
   const { sessions: n, prompts } = payload.stats;
   ok(CPY["CLI-002"](p.bold(payload.day), p.bold(String(n)), p.bold(String(prompts))));
   d.out("");
-  const url = buildUrl(payload);
-  d.out(url); // 항상 전체 URL, 서식 없음 (SSH·컨테이너 복사용)
-  d.out(p.dim(CPY["CLI-003"]));
-  try {
-    await d.open(url);
-  } catch {
-    warn(CPY["ERR-008"]); // ERR-CLI-003 — 실패로 취급하지 않음
-  }
-  d.out("");
   // REQ-CLI-003 로컬 대화 리포트 — 실패해도 성적표는 유효 (ERR-CLI-004, exit 0)
   stop = spin(CPY["CLI-006"]);
   try {
@@ -70,12 +62,25 @@ export async function main(argv: string[], d: Deps): Promise<number> {
     await pruneOld(dir, payload.day); // 최근 7일 롤링
     stop();
     ok(CPY["CLI-004"](payload.day));
-    await d.open(pathToFileURL(path).href); // 두 번째 탭
+    // 대화 원문이 원치 않을 때 화면에 뜨지 않게 자동으로 열지 않는다. 링크 줄은 URL 줄처럼 서식 없음 (복사용)
+    d.out(pathToFileURL(path).href);
+    d.out(p.dim(CPY["CLI-007"]));
   } catch {
     stop();
     warn(CPY["ERR-010"]); // ERR-CLI-004
   }
   d.out("");
   d.out(p.dim(CPY["CLI-005"]));
+  d.out("");
+  // 성적표는 맨 마지막에 연다 — 브라우저가 터미널을 가리면 그 뒤의 안내(리포트 링크)를 놓친다
+  const url = buildUrl(payload);
+  d.out(url); // 항상 전체 URL, 서식 없음 (SSH·컨테이너 복사용)
+  d.out(d.waitEnter ? p.bold(CPY["CLI-008"]) : p.dim(CPY["CLI-003"]));
+  if (d.waitEnter && !(await d.waitEnter())) return 0; // 입력이 닫힘 — URL은 이미 출력했다
+  try {
+    await d.open(url);
+  } catch {
+    warn(CPY["ERR-008"]); // ERR-CLI-003 — 실패로 취급하지 않음
+  }
   return 0;
 }
