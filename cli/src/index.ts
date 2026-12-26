@@ -3,7 +3,7 @@
 import { homedir } from "node:os";
 import { readFileSync } from "node:fs";
 import { main } from "./main.ts";
-import { openUrl } from "./open.ts";
+import { enterWaiter, openUrl } from "./open.ts";
 import { systemTz } from "./time.ts";
 import { colorLevel, paint, spinner } from "./style.ts";
 
@@ -13,6 +13,7 @@ process.exitCode = await main(process.argv.slice(2), {
   now: new Date(),
   tz: systemTz(),
   open: openUrl,
+  waitEnter: enterWaiter(process.stdin, process.stdout),
   out: (l) => console.log(l),
   err: (l) => console.error(l),
   version,
