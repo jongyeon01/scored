@@ -1,6 +1,6 @@
 // 터미널 서식 — ANSI 직접 (의존성 0, CLI-001 §출력 서식)
 export type Level = 0 | 1 | 3; // 0 평문 · 1 16색 · 3 트루컬러
-export type Paint = Record<"brand" | "bad" | "warn" | "bold" | "dim", (s: string) => string>;
+export type Paint = Record<"brand" | "bad" | "warn" | "bold" | "dim" | "badge" | "key", (s: string) => string>;
 type Stream = { isTTY?: boolean; hasColors?: (n?: number) => boolean };
 
 // 색 단계 판정 — TTY면 Node 판정(NO_COLOR·FORCE_COLOR·TERM 반영)
@@ -14,13 +14,18 @@ const id = (s: string) => s;
 
 // 단계별 서식 함수 — 0이면 원문 그대로
 export function paint(level: Level): Paint {
-  if (level === 0) return { brand: id, bad: id, warn: id, bold: id, dim: id };
+  const bracket = (s: string) => `[${s}]`; // 색이 없어도 구간이 구분되게
+  if (level === 0) return { brand: id, bad: id, warn: id, bold: id, dim: id, badge: bracket, key: bracket };
+  const badge = (s: string) => wrap("1;7", "22;27")(` ${s} `);
   return {
     brand: wrap(level === 3 ? "38;2;42;144;75" : "32", "39"), // 웹 --primary 계열, L 0.58
     bad: wrap("31", "39"),
     warn: wrap("33", "39"),
     bold: wrap("1", "22"),
     dim: wrap("2", "22"),
+    badge,
+    // 웹 버튼 색 조합(5.24:1). 16색 초록은 테마마다 달라 대비를 보장할 수 없어 반전으로 대신한다
+    key: level === 3 ? (s) => wrap("1;38;2;255;247;237;48;2;0;121;47", "22;39;49")(` ${s} `) : badge,
   };
 }
 
