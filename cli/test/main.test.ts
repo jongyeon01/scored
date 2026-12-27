@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { PassThrough } from "node:stream";
 import { main, type Deps } from "../src/main.ts";
 import { enterWaiter } from "../src/open.ts";
+import { paint } from "../src/style.ts";
 import { user, assistant, SEOUL, at } from "./fixtures.ts";
 
 // 가짜 홈 디렉터리 + 출력 수집기
@@ -38,23 +39,30 @@ test("REQ-CLI-001/002 정상: URL 출력 + 브라우저 오픈 + exit 0", async 
   assert.ok(out.some((l) => l.includes("2026-08-17 세션 1개 · 프롬프트 1개")));
 });
 
-test("TC-CLI-001-21 출력 서식(평문 단계): ✔ 결과 줄 · 빈 줄 4구간 · URL 줄 원형 · 스피너 대신 진행 문구", async () => {
+test("TC-CLI-001-21 출력 서식(평문 단계): 대괄호 배지 · 빈 줄 구간 · URL 줄 원형 · 스피너 대신 진행 문구", async () => {
   const home = await fakeHome(true, [user("2026-08-17T10:00:00+09:00", "안녕"), assistant("2026-08-17T10:01:00+09:00", "m1", { text: "답", usage: { input_tokens: 5, output_tokens: 1 } })]);
   const { d, out } = deps(home, openOk);
   assert.equal(await main([], d), 0);
   const url = out.find((l) => l.includes("scored.kr/report"))!;
   assert.deepEqual(out.map((l) => (l === url ? "<URL>" : l.startsWith("file:///") ? "file:///" : l.slice(0, 12))), [
     "세션 기록을 찾는 중…",
-    "✔ 2026-08-17",
+    "[분석 완료] 2026",
+    "서버로 보내는 데이터는",
     "",
     "대화 리포트를 만드는 ",
-    "✔ 오늘 대화 전체는 ",
+    "[대화 리포트] ~/.",
+    "최근 7일치만 보관해요",
+    "",
     "file:///",
     "보려면 위 링크를 누르",
+    "안 눌리거나 코드가 보",
     "",
     "내일 또 뽑아보세요 —",
     "",
+    "[성적표] 안 열리면 ",
+    "",
     "<URL>",
+    "",
     "브라우저에서 성적표를 ",
   ]);
   assert.ok(url.startsWith("https://"), "URL 줄은 앞에 아무것도 없어야 함");
@@ -118,7 +126,7 @@ test("TC-CLI-003-16 정상: 성적표 URL 다음 리포트는 열지 않고 file
   const html = await readFile(fileURLToPath(link), "utf8");
   assert.ok(html.includes("리포트에 담길 프롬프트") && html.includes("리포트에 담길 답변"));
   assert.equal((await stat(join(home, ".scored", "2026-08-17.html"))).mode & 0o777, 0o600);
-  assert.ok(out.some((l) => l.includes("~/.scored/2026-08-17.html") && l.includes("7일")), "CPY-CLI-004 보관 고지 없음");
+  assert.ok(out.some((l) => l.includes("~/.scored/2026-08-17.html")) && out.includes("최근 7일치만 보관해요"), "저장·보관 고지 없음");
   assert.ok(out.some((l) => l.includes('alias sc="npx @jong-yeon/scored"')), "CPY-CLI-005 재방문 안내 없음");
 });
 
@@ -130,7 +138,7 @@ test("TC-CLI-002-01: 대화형 터미널 → 안내를 모두 출력하고 Enter
   d.waitEnter = async () => { atPrompt = [...out]; assert.equal(urls.length, 0, "Enter 전에 열면 안 됨"); return true; };
   assert.equal(await main([], d), 0);
   assert.deepEqual(atPrompt, out, "브라우저가 터미널을 가린 뒤에 나오는 안내가 없어야 함");
-  assert.ok(out.at(-1)?.startsWith("Enter를 누르면"));
+  assert.ok(out.at(-1)?.startsWith("[Enter]를 누르면"));
   assert.ok(out.some((l) => l.startsWith("file://")) && out.some((l) => l.includes("alias sc=")));
   assert.equal(urls.length, 1);
   assert.ok(urls[0]?.startsWith("https://scored.kr/report?from=cli#"));
@@ -168,4 +176,21 @@ test("TC-CLI-003-03: ~/.scored 쓰기 불가 → ERR-CLI-004 경고, 성적표�
   assert.equal(urls.length, 1, "리포트 탭은 열리지 않아야 함");
   assert.ok(!out.some((l) => l.startsWith("file://")), "없는 파일의 링크를 내보내면 안 됨");
   assert.ok(err.some((l) => l.includes("리포트 파일을 만들지 못했어요")), "ERR-CLI-004 경고 없음");
+});
+
+test("TC-CLI-001-22 트루컬러: 구간 배지 반전 · Enter만 초록 · 링크 원형 · 안내 줄 80칸 이내", async () => {
+  const home = await fakeHome(true, [user("2026-08-17T10:00:00+09:00", "안녕")]);
+  const urls: string[] = [];
+  const { d, out } = deps(home, async (u) => { urls.push(u); });
+  const p = paint(3);
+  d.paint = p;
+  d.waitEnter = async () => true;
+  assert.equal(await main([], d), 0);
+  for (const t of ["분석 완료", "대화 리포트", "성적표"]) assert.ok(out.some((l) => l.startsWith(p.badge(t))), t);
+  assert.ok(out.at(-1)?.startsWith(p.key("Enter")));
+  assert.equal(out.filter((l) => l.includes("48;2;")).length, 1);
+  assert.ok(out.some((l) => l.startsWith("file:///")), "리포트 링크 줄은 서식 없음");
+  assert.ok(out.includes(p.dim(urls[0])), "URL 줄은 흐림 외 추가 문자 없음");
+  const width = (l: string) => [...l.replace(/\x1b\[[\d;]*m/g, "")].reduce((n, c) => n + (/[가-힣]/.test(c) ? 2 : 1), 0);
+  for (const l of out) if (!/file:|https:/.test(l)) assert.ok(width(l) <= 80, `${width(l)}칸: ${l}`);
 });

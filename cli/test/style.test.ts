@@ -11,6 +11,8 @@ test("TC-CLI-001-18 비TTY·FORCE_COLOR 없음 → 단계 0, 서식 함수는 �
   assert.equal(colorLevel({}, { FORCE_COLOR: "1" }), 1); // CI 강제 착색
   const p = paint(0);
   for (const f of [p.brand, p.bad, p.warn, p.bold, p.dim]) assert.equal(f("x"), "x");
+  assert.equal(p.badge("성적표"), "[성적표]");
+  assert.equal(p.key("Enter"), "[Enter]");
 });
 
 test("TC-CLI-001-19 TTY 색 단계 — 트루컬러 / 16색 / 없음", () => {
@@ -22,6 +24,8 @@ test("TC-CLI-001-19 TTY 색 단계 — 트루컬러 / 16색 / 없음", () => {
   assert.equal(paint(1).bad("✖"), "\x1b[31m✖\x1b[39m");
   assert.equal(paint(1).warn("⚠"), "\x1b[33m⚠\x1b[39m");
   assert.equal(paint(1).bold("3"), "\x1b[1m3\x1b[22m");
+  for (const f of [paint(3).badge, paint(1).badge, paint(1).key]) assert.equal(f("x"), "\x1b[1;7m x \x1b[22;27m");
+  assert.equal(paint(3).key("Enter"), "\x1b[1;38;2;255;247;237;48;2;0;121;47m Enter \x1b[22;39;49m");
   assert.equal(paint(1).dim("안내"), "\x1b[2m안내\x1b[22m");
 });
 
