@@ -68,8 +68,9 @@ export const FILTER_CSS = `:root{--line:#a8a29e;--on:#1c1917;--onfg:#fff;--hit:#
 [hidden]{display:none!important}mark{background:var(--hit);color:inherit;border-radius:2px}
 .bar{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;background:var(--bg);padding:1rem 0 0}
 .bar input[type=search]{flex:1 1 13rem;min-width:0;font:inherit;height:2.75rem;box-sizing:border-box;padding:0 .8rem;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:inherit}
-.who3{display:flex;margin:0;padding:0;border:1px solid var(--line);border-radius:6px}
-.who3 label{font-size:.85rem;line-height:2.65rem;padding:0 .8rem;border-radius:5px;cursor:pointer}.who3 input{position:absolute;opacity:0}
+.who3{display:flex;margin:0;padding:0;border:0}
+.who3 label{font-size:.85rem;line-height:1.25rem;padding:.7rem .8rem;border:1px solid var(--line);border-width:1px 0;cursor:pointer}
+.who3 label:first-child{border-left-width:1px;border-radius:6px 0 0 6px}.who3 label:last-child{border-right-width:1px;border-radius:0 6px 6px 0}.who3 input{position:absolute;opacity:0}
 .who3 label:has(:checked){background:var(--on);color:var(--onfg)}
 .who3 label:has(:focus-visible),.bar :is(input[type=search],button):focus-visible{outline:2px solid #ea580c;outline-offset:2px}
 .info{flex-basis:100%;display:flex;gap:.8rem;font-size:.85rem;color:var(--mut)}
