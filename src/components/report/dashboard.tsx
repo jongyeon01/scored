@@ -281,7 +281,7 @@ export function Dashboard({ payload, entry, onFirstView }: { payload: Payload; e
           <p>
             오늘 대화 전체는 내 컴퓨터에 저장했어요 — <code className="font-mono">~/.scored/{p.day}.html</code>
           </p>
-          {re?.localHint && <p>어디서 다시 설명했는지는 내 컴퓨터의 리포트 맨 위에 모아 뒀어요</p>}
+          {re?.localHint && <p>어디서 다시 설명했는지는 내 컴퓨터의 리포트에 모아 뒀어요</p>}
         </div>
       )}
 

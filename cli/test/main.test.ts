@@ -8,7 +8,7 @@ import { PassThrough } from "node:stream";
 import { main, type Deps } from "../src/main.ts";
 import { enterWaiter } from "../src/open.ts";
 import { paint } from "../src/style.ts";
-import { user, assistant, SEOUL, at } from "./fixtures.ts";
+import { user, assistant, recap, SEOUL, at } from "./fixtures.ts";
 
 // 가짜 홈 디렉터리 + 출력 수집기
 async function fakeHome(withProjects: boolean, lines: string[] = []) {
@@ -193,4 +193,15 @@ test("TC-CLI-001-22 트루컬러: 구간 배지 반전 · Enter만 초록 · 링
   assert.ok(out.includes(p.dim(urls[0])), "URL 줄은 흐림 외 추가 문자 없음");
   const width = (l: string) => [...l.replace(/\x1b\[[\d;]*m/g, "")].reduce((n, c) => n + (/[가-힣]/.test(c) ? 2 : 1), 0);
   for (const l of out) if (!/file:|https:/.test(l)) assert.ok(width(l) <= 80, `${width(l)}칸: ${l}`);
+});
+
+test("TC-CLI-003-29: 요약은 리포트에만 있고 성적표 주소에는 실리지 않는다", async () => {
+  const { inflateRawSync } = await import("node:zlib");
+  const home = await fakeHome(true, [user("2026-08-17T10:00:00+09:00", "버튼 색을 바꿔줘"), recap("2026-08-17T11:00:00+09:00", "비밀 작업을 끝냈습니다.")]);
+  const { d, out } = deps(home, async () => {});
+  assert.equal(await main([], d), 0);
+  const url = out.find((l) => l.startsWith("https://scored.kr/report?from=cli#"))!;
+  const html = await readFile(join(home, ".scored", "2026-08-17.html"), "utf8");
+  assert.ok(html.includes("비밀 작업을 끝냈습니다.") && html.includes(`href="${url}"`));
+  assert.ok(!inflateRawSync(Buffer.from(url.split("#")[1]!, "base64url")).toString().includes("비밀 작업"));
 });
