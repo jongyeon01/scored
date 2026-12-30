@@ -12,6 +12,9 @@ type Raw =
   | { type: "user"; ts: number; uuid: string | null; text: string | null; results: boolean[] }
   | { type: "assistant"; ts: number; id: string; model?: string; usage: { in: number; out: number }; tools: [id: string, name: string][]; texts: string[] };
 
+// 실행을 중단하면 Claude Code가 user 레코드로 남기는 문구 — 전체가 이것뿐일 때만
+const INTERRUPTED = /^\[Request interrupted by user[^\]]*\]$/;
+
 export function parseLine(line: string): Raw | null {
   if (!line) return null;
   let o: Record<string, unknown>;
@@ -30,8 +33,8 @@ export function parseLine(line: string): Raw | null {
       if (t.length) text = t.join("\n");
       for (const b of c) if (b?.type === "tool_result") results.push(b.is_error === true);
     }
-    // 프롬프트 제외 규칙: isMeta · '<' 시작 · isSidechain (CLI-001 §2)
-    if (text !== null && (o.isMeta === true || o.isSidechain === true || text.startsWith("<"))) text = null;
+    // 프롬프트 제외 규칙: isMeta · isCompactSummary(압축 때 자동으로 들어가는 이전 대화 요약, 1만 자 안팎) · '<' 시작 · isSidechain · 중단 문구 (CLI-001 §2)
+    if (text !== null && (o.isMeta === true || o.isCompactSummary === true || o.isSidechain === true || text.startsWith("<") || INTERRUPTED.test(text))) text = null;
     return { type: "user", ts, uuid: typeof o.uuid === "string" ? o.uuid : null, text, results };
   }
   if (o.type === "assistant") {
@@ -63,13 +66,17 @@ const STOPWORDS = new Set(
 );
 
 // §4 하이라이트: 최다 사용 문장(반복 ≥2, 상위 3, ≤100자)·단어(2자 이상, 상위 10)
+// 붙여넣기에 자동으로 붙는 태그 — 사용자가 쓴 말이 아니다
+const PASTE_TAG = /<\/?pasted_content\b[^>]*>/g;
+
 // 빈도 맵 내림차순 정렬 — highlights·analyze 공용
 const rank = (m: Map<string, number>): [string, number][] => [...m].sort((a, b) => b[1] - a[1]);
 
 export function highlights(texts: string[]): NonNullable<Payload["highlights"]> {
   const sentences = new Map<string, number>();
   const words = new Map<string, number>();
-  for (const text of texts) {
+  for (const typed of texts) {
+    const text = typed.replace(PASTE_TAG, "");
     for (const raw of text.split("\n")) {
       const line = raw.replace(/\s+/g, " ").replace(/^[\p{P}\p{S}\s]+|[\p{P}\p{S}\s]+$/gu, "");
       if (!line || CREDENTIAL.test(line)) continue;
