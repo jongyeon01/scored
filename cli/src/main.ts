@@ -50,6 +50,7 @@ export async function main(argv: string[], d: Deps): Promise<number> {
   stop();
   if (!payload) { fatal(CPY["ERR-007"]); return 1; } // ERR-CLI-002
 
+  const url = buildUrl(payload);
   const { sessions: n, prompts } = payload.stats;
   section(CPY["CLI-009"], CPY["CLI-002"](p.bold(payload.day), p.bold(String(n)), p.bold(String(prompts))));
   d.out(CPY["CLI-012"]);
@@ -59,7 +60,7 @@ export async function main(argv: string[], d: Deps): Promise<number> {
   try {
     const dir = join(d.home, ".scored");
     const { sessions, segments } = await collectReport(readLines(files), payload.day, d.tz);
-    const path = await writeReport(dir, payload.day, renderReport(sessions, payload.day, d.tz, segments));
+    const path = await writeReport(dir, payload.day, renderReport(sessions, { payload, url, tz: d.tz, segments }));
     await pruneOld(dir, payload.day); // 최근 7일 롤링
     stop();
     section(CPY["CLI-010"], CPY["CLI-004"](payload.day));
@@ -77,7 +78,6 @@ export async function main(argv: string[], d: Deps): Promise<number> {
   d.out(p.dim(CPY["CLI-005"]));
   d.out("");
   // 성적표는 맨 마지막에 연다 — 브라우저가 터미널을 가리면 그 뒤의 안내(리포트 링크)를 놓친다
-  const url = buildUrl(payload);
   section(CPY["CLI-011"], CPY["CLI-015"]);
   d.out("");
   d.out(p.dim(url)); // 항상 전체 URL, 앞뒤에 글자를 붙이지 않는다 (SSH·컨테이너 복사용). 여러 줄을 차지해 흐리게
