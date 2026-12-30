@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { analyze } from "../src/analyze.ts";
+import { analyze, highlights } from "../src/analyze.ts";
 import { user, assistant, toolResult, file, SEOUL, at } from "./fixtures.ts";
 
 const NOW = at("2026-08-17T12:00:00+09:00");
@@ -341,4 +341,29 @@ test("TC-CLI-004-13 (analyze): AI 응답 없이 10초 뒤 고쳐 보냄 → n=0"
     { now: NOW, tz: SEOUL },
   );
   assert.equal(p?.stats.reexplain?.n, 0);
+});
+
+test("TC-CLI-001-23: 대화 압축 때 자동으로 들어간 이전 대화 요약문은 프롬프트가 아니다", async () => {
+  const p = await analyze(file("s.jsonl", [
+    user("2026-08-17T10:00:00+09:00", "버튼 색을 바꿔줘"),
+    user("2026-08-17T11:00:00+09:00", `This session is being continued\n${"다시 ".repeat(500)}`, { isCompactSummary: true }),
+  ]), { now: at("2026-08-17T12:00:00+09:00"), tz: SEOUL });
+  assert.equal(p!.stats.prompts, 1);
+  assert.equal(p!.fun.retryScore, 0);
+  assert.equal(p!.fun.promptStyle.avgLen, 9);
+});
+
+test("TC-CLI-001-24: 붙여넣기 태그는 최다 문장·단어로 세지 않고, 붙여넣은 내용은 센다", () => {
+  const h = highlights(Array(2).fill('\n\n<pasted_content id="2b20">\n빌드 오류\n</pasted_content id="2b20">\n\n고쳐줘'));
+  assert.deepEqual(h.sentences.map(([s]) => s), ["빌드 오류", "고쳐줘"]);
+  assert.deepEqual(h.words.map(([w]) => w), ["빌드", "오류", "고쳐줘"]);
+});
+
+test("TC-CLI-001-25: 실행을 중단할 때 자동으로 남는 문구는 프롬프트가 아니다", async () => {
+  const p = await analyze(file("s.jsonl", [
+    user("2026-08-17T10:00:00+09:00", "[Request interrupted by user]"),
+    user("2026-08-17T10:01:00+09:00", "[Request interrupted by user for tool use]"),
+    user("2026-08-17T10:02:00+09:00", "[Request interrupted by user] 이 문구가 왜 나와?"),
+  ]), { now: NOW, tz: SEOUL });
+  assert.equal(p!.stats.prompts, 1);
 });
